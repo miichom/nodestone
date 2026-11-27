@@ -2,26 +2,19 @@
   "name": "@xivapi/nodestone",
   "version": "0.2.8",
   "description": "Node.js Lodestone scraper",
-  "keywords": ["bun", "deno", "ffxiv", "lodestone", "node", "xivapi"],
+  "keywords": ["ffxiv", "lodestone", "xivapi"],
   "homepage": "https://github.com/xivapi/nodestone",
   "bugs": "https://github.com/xivapi/nodestone/issues",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/xivapi/nodestone.git"
-  },
+  "repository": "git+https://github.com/xivapi/nodestone.git",
   "license": "MIT",
   "author": "miichom <hello@cammy.xyz> (https://cammy.xyz/)",
+  "sideEffects": false,
   "type": "module",
   "exports": {
-    ".": {
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
-    },
+    ".": "./dist/index.js",
     "./package.json": "./package.json"
   },
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.cts",
+  "files": ["dist"],
   "scripts": {
     "build": "tsdown",
     "format": "biome format --write .",
@@ -37,20 +30,24 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@arethetypeswrong/core": "^0.18.5",
     "@biomejs/biome": "^2.5.15",
-    "@changesets/cli": "^3.0.3",
     "@tsconfig/node24": "^24.0.5",
     "@types/node": "^26.6.5",
     "@vitest/coverage-v8": "5.0.5",
-    "prettier": "^3.9.10",
+    "bumpp": "^12.3.0",
+    "publint": "^0.3.25",
     "tsdown": "^0.23.1",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"
   },
+  "engines": {
+    "node": ">=24"
+  },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "^11.10.0",
+      "version": "^12.0.0",
       "onFail": "download"
     }
   }
