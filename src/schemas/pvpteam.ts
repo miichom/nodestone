@@ -1,45 +1,54 @@
-import * as z from "zod/v4";
-import { Logical, Physical, type World } from "../models";
+import * as z from "zod";
 
-// /pvpteam
-const params = z.object({
+//#region /pvpteam
+const region = {
+  Japan: "_region_1",
+  "North America": "_region_2",
+  Europe: "_region_3",
+  Oceania: "_region_4",
+} as const;
+
+const order = {
+  "PVP team formation date (newest to oldest)": 1,
+  "PVP team formation date (oldest to newest)": 2,
+  "Team name (A to Z)": 3,
+  "Team name (Z to A)": 4,
+} as const;
+
+export const params = z.strictObject({
   q: z.string(),
-  worldname: z
-    .union([
-      z.enum(Physical),
-      z.enum(Logical),
-      z.string<World | `${Physical}` | `${Logical}`>(),
-    ])
+  dcname: z
+    .preprocess((key: keyof typeof region) => region[key], z.enum(region))
     .optional(),
-  cf_public: z.boolean().optional(),
-  order: z.number().min(1).max(4).optional(),
-  page: z.number().min(1).max(20).optional(),
+  cf_public: z.stringbool().optional(),
+  order: z
+    .preprocess((key: keyof typeof order) => order[key], z.enum(order))
+    .optional(),
+  page: z.number().min(1).optional(),
 });
 
-const entries = z.object({
+export const entries = z.strictObject({
   total: z
-    .string()
-    .transform((val) => val.match(/(\d+)/)?.[1].trim() ?? val.trim())
-    .pipe(z.coerce.number())
-    .meta({ selector: "div.parts__fraction", regex: /(\d+)/.source }),
+    .preprocess((val: string) => {
+      return val.match(/(\d+)/)?.[1].trim() ?? val.trim();
+    }, z.coerce.number())
+    .meta({ selector: "div.parts__fraction", pattern: /(\d+)/.source }),
   items: z
     .array(
       z.object({
         id: z
-          .string()
-          .transform(
-            (val) =>
-              val.match(/lodestone\/pvpteam\/(\S+)\//)?.[1].trim() ?? val.trim()
-          )
-          .pipe(z.string())
+          .preprocess((val: string) => {
+            const pattern = /lodestone\/pvpteam\/(\d+)\//;
+            return val.match(pattern)?.[1].trim() ?? val.trim();
+          }, z.string())
           .meta({
             selector: "a.entry__block",
             attribute: "href",
-            regex: /lodestone\/pvpteam\/(\S+)\//.source,
+            pattern: /lodestone\/pvpteam\/(\d+)\//.source,
           }),
         name: z.string().meta({ selector: "p.entry__name" }),
         server: z.object({
-          dc: z.string().meta({ selector: "p.entry__world" }),
+          region: z.string().meta({ selector: "p.entry__world" }),
         }),
         crest: z.array(z.url()).meta({
           selector: "div.entry__freecompany__crest__image > img",
@@ -49,54 +58,55 @@ const entries = z.object({
     )
     .meta({ selector: "div.pvpteams > div" }),
 });
+//#endregion
 
-// /pvpteam/:id
-const profile = z.object({
+//#region /pvpteam/{id}
+export const profile = z.strictObject({
   name: z.string().meta({ selector: "h2.entry__pvpteam__name--team" }),
   server: z.object({
-    dc: z.string().meta({ selector: "p.entry__pvpteam__name--dc" }),
+    region: z.string().meta({ selector: "p.entry__pvpteam__name--dc" }),
   }),
   crest: z.array(z.url()).meta({
     selector: "div.entry__pvpteam__crest img:not([class])",
     attribute: "src",
   }),
   formed_at: z
-    .string()
-    .transform((val) => {
+    .preprocess((val: string) => {
       const match = val.match(/ldst_strftime\((\d+)/);
       return match ? parseInt(match[1], 10) * 1000 : val;
-    })
-    .pipe(z.coerce.date())
+    }, z.coerce.date())
     .meta({
       selector: "p.entry__pvpteam__data--formed > script",
-      regex: /ldst_strftime\((\d+)/.source,
+      pattern: /ldst_strftime\((\d+)/.source,
     }),
   members: z
     .array(
       z.object({
         id: z
-          .string()
-          .transform((val) => val.match(/(\d+)/)?.[0].trim() ?? val.trim())
-          .pipe(z.string())
+          .preprocess((val: string) => {
+            return val.match(/(\d+)/)?.[0].trim() ?? val.trim();
+          }, z.string())
           .meta({
             selector: "a.cf-member-list",
             attribute: "href",
-            regex: /(\d+)/.source,
+            pattern: /(\d+)/.source,
           }),
         name: z.string().meta({ selector: "p.entry__name" }),
-        avatar: z.url().meta({
-          selector: "div.entry__chara__face > img",
-          attribute: "src",
-        }),
+        avatar: z
+          .url()
+          .meta({ selector: "div.entry__chara__face > img", attribute: "src" }),
         server: z
-          .string()
-          .regex(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/)
-          .transform((val) => {
-            const match = val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/);
-            return match?.groups as { world: string; dc: string };
-          })
-          .pipe(z.object({ world: z.string(), dc: z.string() }))
-          .meta({ selector: "p.entry__world" }),
+          .preprocess(
+            (val: string) => {
+              const match = val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/);
+              return match?.groups as { world: string; dc: string };
+            },
+            z.object({ world: z.string(), dc: z.string() })
+          )
+          .meta({
+            selector: "p.entry__world",
+            pattern: /^(?<world>.+?)\s*\[(?<dc>.*?)\]$/.source,
+          }),
         rank: z
           .object({
             name: z.string().meta({
@@ -119,5 +129,4 @@ const profile = z.object({
     )
     .meta({ selector: "div.pvpteam__member > div.entry" }),
 });
-
-export default { params, entries, profile } as const;
+//#endregion

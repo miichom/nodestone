@@ -1,8 +1,8 @@
-declare module "zod/v4" {
+declare module "zod" {
   interface GlobalMeta {
     selector: string;
     attribute?: string;
-    regex?: string;
+    pattern?: string;
   }
 }
 

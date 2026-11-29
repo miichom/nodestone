@@ -12,6 +12,11 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
+    "./schemas/character": "./dist/schemas/character.js",
+    "./schemas/cwls": "./dist/schemas/cwls.js",
+    "./schemas/freecompany": "./dist/schemas/freecompany.js",
+    "./schemas/linkshell": "./dist/schemas/linkshell.js",
+    "./schemas/pvpteam": "./dist/schemas/pvpteam.js",
     "./package.json": "./package.json"
   },
   "files": ["dist"],

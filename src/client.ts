@@ -1,289 +1,45 @@
 import Bottleneck from "bottleneck";
 import consola from "consola";
-import { Document, parseHTML } from "linkedom";
+import { parseHTML } from "linkedom/worker";
 import pc from "picocolors";
 import { runtime } from "std-env";
-import * as z from "zod/v4";
+import * as z from "zod";
 import pkg from "../package.json" with { type: "json" };
-import type { NodestoneOptions } from ".";
+import type {
+  ClientOptions,
+  InferItem,
+  InferPaginated,
+  InferSchema,
+  Result,
+} from "./types";
 
-const limiter = new Bottleneck({
-  id: `${pkg.name}_${pkg.version}`,
-  maxConcurrent: 10,
-  minTime: 50, // in milliseconds
-});
-
-export type NumberResolvable = string | number;
-
-export type InferSchema<T extends z.ZodType> =
-  | T
-  | z.core.ZodStandardJSONSchemaPayload<T>;
-
-export type RequestOptions = {
-  params?: { page?: number };
-  [key: string]: unknown;
-} & NodestoneOptions;
-
-export type InferItem<T> =
-  z.infer<T> extends { items: (infer U)[] }
-    ? U
-    : z.infer<T> extends readonly unknown[]
-      ? z.infer<T>[number]
-      : unknown;
-
-export type InferPaginated<T> = {
-  all: (overrides?: RequestOptions) => Promise<InferItem<T>[]>;
-  page: number;
-  pages: number;
-  total: number | undefined;
-} & AsyncGenerator<InferItem<T>[], InferItem<T>[]>;
+const limiter = new Bottleneck({ maxConcurrent: 10, minTime: 50 });
 
 export class Client {
-  public readonly logger = consola.withTag(pkg.name);
+  readonly #logger = consola.withTag(pkg.name);
+  readonly #options: ClientOptions;
 
   /**
    * Initializes a new instance of the Nodestone client.
-   * @param {NodestoneOptions} [options] Default request configuration overrides.
+   * @param {ClientOptions} [options] Default request configuration overrides.
    */
-  public constructor(public readonly options: NodestoneOptions = {}) {}
-
-  /**
-   * Parses a HTML Document or Element against a Zod schema using declarative selectors.
-   * @param {Document | Element} dom The DOM container extract from.
-   * @param {InferSchema<z.ZodType>} schema A Zod type schema or standard JSON schema payload containing metadata selectors.
-   * @returns {z.infer<z.ZodType> | undefined} The Zod parsed output data, or `undefined` if parsing fails.
-   * @throws An {@link TypeError} if the provided schema contains unsupported types.
-   */
-  public parse<T extends z.ZodType>(
-    dom: Document | Element,
-    schema: InferSchema<T>
-  ): z.infer<T> | undefined {
-    if (!(schema instanceof z.ZodType)) schema = z.fromJSONSchema(schema) as T;
-    const meta = z.globalRegistry.get(schema);
-
-    if (
-      meta?.selector &&
-      schema.type !== "array" &&
-      schema.type !== "object" &&
-      schema.type !== "record"
-    ) {
-      const node = dom.querySelector(meta.selector as string);
-      if (!node) return undefined;
-
-      const raw = meta.attribute
-        ? node.getAttribute(String(meta.attribute))?.trim()
-        : node.textContent.trim();
-
-      const parsed = schema.safeParse((raw ?? "") as z.output<T>);
-      return parsed.success ? parsed.data : undefined;
-    }
-
-    switch (schema.type) {
-      /* v8 ignore start -- @preserve */ // piping is only used to santinaize json outputs
-      case "pipe": {
-        const inner = (schema as unknown as z.ZodPipe).def.in;
-        const outer = (schema as unknown as z.ZodPipe).def.out;
-
-        const result = this.parse(dom, inner as z.ZodType);
-        if (result === undefined) return undefined;
-
-        const parsed = z.safeParse(outer, result);
-        return parsed.success ? (parsed.data as z.output<T>) : undefined;
-      }
-      /* v8 ignore stop -- @preserve */
-      case "nullable":
-      case "optional":
-      case "default": {
-        const unwrapped = (schema as unknown as z.ZodDefault).unwrap();
-        const result = this.parse(dom, unwrapped as z.ZodType);
-
-        if (result !== undefined) return result as z.output<T>;
-        if (schema instanceof z.ZodDefault) {
-          return schema.def.defaultValue as z.output<T>;
-        }
-
-        return undefined;
-      }
-      case "array": {
-        if (!meta?.selector) return undefined;
-        const nodes = Array.from(dom.querySelectorAll(meta.selector as string));
-        const inner = (schema as unknown as z.ZodArray).unwrap();
-
-        const def = inner._zod.def;
-        if (def.type === "object" || def.type === "optional") {
-          const results = nodes
-            .map((node) => this.parse(node, inner as z.ZodType))
-            .filter(
-              (value): value is NonNullable<typeof value> => value !== undefined
-            );
-
-          return results.length > 0 ? (results as z.output<T>) : undefined;
-        }
-
-        const results = nodes.map((node) => {
-          const value = meta.attribute
-            ? node.getAttribute(String(meta.attribute))
-            : node.textContent;
-
-          if (value === null || value === undefined) return undefined;
-
-          const parsed = z.safeParse(inner, value.trim());
-          return parsed.success ? parsed.data : undefined;
-        });
-
-        return results.length > 0 ? (results as z.output<T>) : undefined;
-      }
-      case "object": {
-        const entries = Object.entries((schema as unknown as z.ZodObject).shape)
-          .map(([key, value]) => [key, this.parse(dom, value as z.ZodType)])
-          .filter(
-            ([_, value]) =>
-              value !== undefined && (!Array.isArray(value) || value.length > 0)
-          );
-
-        return entries.length > 0 ? Object.fromEntries(entries) : undefined;
-      }
-    }
-
-    throw TypeError(
-      `${schema.type} is unsupported or does not contain metadata. If you believe this is an error, please report it at ${pkg.bugs}.`
-    );
+  constructor(options: ClientOptions = {}) {
+    this.#options = options;
   }
 
-  /**
-   * Executes an asynchronous generator stream on [The Lodestone](https://na.finalfantasyxiv.com/lodestone).
-   * @param {string | NumberResolvable[]} path The pathname to target.
-   * @param {InferSchema<z.ZodType>} schema The Zod validation schema representing list items or paginated objects.
-   * @param {RequestOptions} [options] Request-specific options overriding client defaults.
-   * @returns {InferPaginatedResult<z.ZodType>} An async generator merged with the pagination state.
-   * @throws An {@link Error} if request fails, times out, or returns a server error.
-   */
-  public paginate<
-    T extends
-      | z.ZodArray<z.ZodType>
-      | z.ZodType<{ total?: number; items: unknown[] }>,
-  >(
-    path: string | NumberResolvable[],
-    schema: InferSchema<T>,
-    options: RequestOptions = {}
-  ): InferPaginated<z.ZodType> {
-    if (Array.isArray(path)) path = path.join("/");
-    const { params = {} } = options;
-
-    const page = params.page ?? 1;
-    const state = {
-      page,
-      pages: options.pages ?? 20,
-      total: undefined as number | undefined,
-    };
-
-    async function* generator(client: Client) {
-      const results: InferItem<T>[] = [];
-
-      for (let i = page; i <= state.pages; i++, state.page++) {
-        const overrides = Object.assign(options, {
-          params: { ...params, page: i },
-        });
-
-        const dom = await client.req(path, overrides);
-        if (!dom || !(dom instanceof Document)) break;
-
-        const data = client.parse(dom, schema) as InferItem<T>;
-        if (!data) break;
-
-        // @ts-expect-error 2339
-        const entries = Array.isArray(data) ? data : data.items;
-        if (!entries || !Array.isArray(entries) || entries.length === 0) break;
-
-        if (
-          typeof data === "object" &&
-          data !== null &&
-          "total" in data &&
-          typeof data.total === "number"
-        ) {
-          if (i === page) {
-            state.total = data.total;
-            const per = path.includes("achievement") ? 50 : 20;
-            const calculated = Math.ceil(data.total / per);
-            state.pages =
-              options.pages !== undefined
-                ? Math.min(options.pages, calculated)
-                : calculated;
-          }
-        }
-
-        yield entries as InferItem<T>[];
-        results.push(...entries);
-
-        if (state.total !== undefined && results.length >= state.total) {
-          break;
-        }
-      }
-
-      return results;
-    }
-
-    const instance = generator(this) as InferPaginated<T>;
-    Object.defineProperties(instance, {
-      page: {
-        get: () => state.page,
-        /* v8 ignore next -- @preserve */
-        set: (n: number) => (state.page = n),
-        enumerable: true,
-      },
-      pages: {
-        get: () => state.pages,
-        /* v8 ignore next -- @preserve */
-        set: (n: number) => (state.pages = n),
-        enumerable: true,
-      },
-      total: {
-        get: () => state.total,
-        /* v8 ignore next -- @preserve */
-        set: (n: number) => (state.total = n),
-        enumerable: true,
-      },
-    });
-
-    instance.all = async (overrides?: RequestOptions) => {
-      const instance = this.paginate(path, schema, overrides);
-
-      const pages: InferItem<T>[][] = [];
-      for await (const page of instance) {
-        pages.push(page as InferItem<T>[]);
-      }
-
-      return pages.flat();
-    };
-
-    return instance;
-  }
-
-  /**
-   * Executes a rate-limited, tracked HTTP request to [The Lodestone](https://na.finalfantasyxiv.com/lodestone).
-   * @param {string | NumberResolvable[]} path The target endpoint pathname.
-   * @param {RequestOptions} [options] Request-specific options overriding client defaults.
-   * @returns {Promise<Document | null>} A HTML Document, or `null` if a 404 or an error was encountered.
-   * @throws An {@link Error} if request fails, times out, or returns a server error.
-   */
   public async req(
-    path: string | NumberResolvable[],
-    options: RequestOptions = {}
-  ): Promise<Document | null> {
-    if (Array.isArray(path)) path = path.join("/");
-    else if (typeof path !== "string") {
-      throw new TypeError(`${typeof path} is not a string or string array`);
-    }
-
+    path: string,
+    params: Record<string, unknown> = {},
+    options: ClientOptions = {}
+  ): Promise<Result<Document>> {
     const {
       locale = "na",
       fetch: request = fetch,
-      params = {},
       signal,
       tag,
       timeout = 10_000,
       verbose = false,
-    } = Object.assign(this.options, options);
+    } = { ...this.#options, ...options };
 
     const endpoint = `https://${locale}.finalfantasyxiv.com/lodestone/`;
     const uri = new URL(path.replace(/^\//, ""), endpoint);
@@ -304,13 +60,13 @@ export class Client {
         .join("; ")})`,
     };
 
-    return limiter.schedule(async () => {
+    return limiter.schedule(async (): Promise<Result<Document>> => {
       const marks = { start: `^${uri.pathname}`, end: `$${uri.pathname}` };
 
       try {
         /* v8 ignore if -- @preserve */
         if (verbose) {
-          this.logger.info(`${pc.bgWhite(` GET `)} ${pc.dim(uri.toString())}`);
+          this.#logger.info(`${pc.bgWhite(" GET ")} ${pc.dim(uri.toString())}`);
         }
 
         performance.mark(marks.start);
@@ -333,38 +89,261 @@ export class Client {
           const statusText = res.statusText ? ` ${res.statusText}` : "";
           const status = `${res.status}${statusText}`;
           const route = `${pc.dim(">")} ${pc.cyan(uri.pathname)}${pc.dim(uri.search)}`;
+          const badge = (res.ok ? pc.bgGreen : pc.bgRed)(
+            pc.black(` ${status} `)
+          );
 
-          (res.ok ? this.logger.success : this.logger.fail)(
-            `${pc.dim(`(${measure.duration.toFixed(0)}ms)`)} ${pc.bgGreen(pc.black(` ${status} `))} ${route}`
+          (res.ok ? this.#logger.success : this.#logger.fail)(
+            `${pc.dim(`(${measure.duration.toFixed(0)}ms)`)} ${badge} ${route}`
           );
         }
 
-        if (res.status === 404) return null;
         if (!res.ok) {
-          throw new Error(
-            res.status === 503
-              ? "Lodestone is undergoing maintenance. Please try again later."
-              : res.status >= 500
-                ? `Lodestone server error (${res.status}: ${res.statusText}).`
-                : `Lodestone request failed (${res.status}: ${res.statusText}).`
-          );
+          return {
+            ok: false,
+            error: {
+              type: "http",
+              status: res.status,
+              statusText: res.statusText,
+              url: uri.toString(),
+            },
+          };
         }
 
-        return parseHTML(await res.text()).document;
+        return {
+          ok: true,
+          data: parseHTML(await res.text()).document,
+        };
       } catch (error) {
-        throw error instanceof Error && error.name === "AbortError"
-          ? new Error(
-              "Request was aborted. Please check your network connection and try again."
-            )
-          : error instanceof Error
-            ? error
-            : new Error(String(error));
+        if (error instanceof DOMException && error.name === "TimeoutError") {
+          return { ok: false, error: { type: "timeout", timeout } };
+        }
+
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return { ok: false, error: { type: "aborted" } };
+        }
+
+        return {
+          ok: false,
+          error: {
+            type: "network",
+            message: error instanceof Error ? error.message : String(error),
+            cause: error,
+          },
+        };
       } finally {
         performance.clearMeasures(uri.pathname);
-        Object.values(marks).forEach((mark) => {
+        for (const mark of Object.values(marks)) {
           performance.clearMarks(mark);
-        });
+        }
       }
     });
+  }
+
+  #extract<T extends z.ZodType>(dom: Document | Element, schema: T): unknown {
+    const meta = z.globalRegistry.get(schema);
+
+    if (
+      meta?.selector &&
+      schema.type !== "array" &&
+      schema.type !== "object" &&
+      schema.type !== "record"
+    ) {
+      const node = dom.querySelector(meta.selector as string);
+      if (!node) return undefined;
+
+      const raw = meta.attribute
+        ? node.getAttribute(String(meta.attribute))?.trim()
+        : node.textContent?.trim();
+
+      return raw ?? undefined;
+    }
+
+    switch (schema.type) {
+      case "nullable":
+      case "optional":
+      case "default": {
+        const unwrapped = (schema as unknown as z.ZodOptional).unwrap();
+        const value = this.#extract(dom, unwrapped as z.ZodType);
+
+        if (value !== undefined) return value;
+        if (schema.type === "nullable") return null;
+        if (schema instanceof z.ZodDefault) return schema.def.defaultValue;
+        return undefined;
+      }
+
+      case "array": {
+        if (!meta?.selector) return undefined;
+        const nodes = Array.from(dom.querySelectorAll(meta.selector as string));
+        const inner = (schema as unknown as z.ZodArray).unwrap();
+        const def = inner._zod.def;
+
+        if (def.type === "object" || def.type === "optional") {
+          return nodes
+            .map((node) => this.#extract(node, inner as z.ZodType))
+            .filter((value) => value !== undefined);
+        }
+
+        return nodes
+          .map((node) => {
+            const value = meta.attribute
+              ? node.getAttribute(String(meta.attribute))
+              : node.textContent;
+
+            return value !== null && value !== undefined
+              ? value.trim()
+              : undefined;
+          })
+          .filter((value) => value !== undefined);
+      }
+
+      case "object": {
+        const entries = Object.entries((schema as unknown as z.ZodObject).shape)
+          .map(([key, value]) => [key, this.#extract(dom, value as z.ZodType)])
+          .filter(([_, value]) => value !== undefined);
+
+        return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+      }
+    }
+
+    throw new TypeError(
+      `${schema.type} is unsupported or does not contain metadata. If you believe this is an error, please report it at ${pkg.bugs}.`
+    );
+  }
+
+  public parse<T extends z.ZodType>(
+    dom: Document | Element,
+    schema: InferSchema<T>
+  ): Result<z.infer<T>> {
+    const resolved =
+      schema instanceof z.ZodType ? schema : z.fromJSONSchema(schema);
+
+    const raw = this.#extract(dom, resolved);
+    const parsed = resolved.safeParse(raw);
+
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: { type: "parse", issues: parsed.error.issues },
+      };
+    }
+
+    return { ok: true, data: parsed.data as z.infer<T> };
+  }
+
+  public paginate<
+    T extends
+      | z.ZodArray<z.ZodType>
+      | z.ZodType<{ total?: number; items: unknown[] }>,
+  >(
+    path: string,
+    schema: InferSchema<T>,
+    params: { page?: number } & Record<string, unknown> = {},
+    options: ClientOptions = {}
+  ) {
+    const page = params.page ?? 1;
+    const state = {
+      page,
+      pages: { ...this.#options, ...options }.pages ?? 20,
+      total: undefined as number | undefined,
+    };
+
+    async function* generator(self: Client) {
+      const collected: InferItem<T>[] = [];
+      for (let i = state.page; state.page <= state.pages; state.page++) {
+        const res = await self.req(
+          path,
+          { ...params, page: state.page },
+          options
+        );
+
+        if (!res.ok) {
+          const failure = { ok: false, error: res.error };
+          yield failure;
+          return failure;
+        }
+
+        const parsed = self.parse(res.data, schema);
+        if (!parsed.ok) {
+          const failure = { ok: false, error: parsed.error };
+          yield failure;
+          return failure;
+        }
+
+        const data = parsed.data as
+          | InferItem<T>[]
+          | { total?: number; items: InferItem<T>[] };
+
+        const entries = Array.isArray(data) ? data : data.items;
+        if (!Array.isArray(entries) || entries.length === 0) break;
+
+        if (
+          typeof data === "object" &&
+          data !== null &&
+          !Array.isArray(data) &&
+          "total" in data &&
+          typeof data.total === "number" &&
+          i === page
+        ) {
+          state.total = data.total;
+          const per = path.includes("achievement") ? 50 : 20;
+          const calculated = Math.ceil(data.total / per);
+          state.pages =
+            options.pages !== undefined
+              ? Math.min(options.pages, calculated)
+              : calculated;
+        }
+
+        yield { ok: true, data: entries };
+        collected.push(...entries);
+
+        if (state.total !== undefined && collected.length >= state.total) break;
+      }
+
+      return { ok: true, data: collected };
+    }
+
+    const instance = generator(this) as unknown as InferPaginated<T>;
+    Object.defineProperties(instance, {
+      page: {
+        get: () => state.page,
+        /* v8 ignore next -- @preserve */
+        set: (n: number) => (state.page = n),
+        enumerable: true,
+      },
+      pages: {
+        get: () => state.pages,
+        /* v8 ignore next -- @preserve */
+        set: (n: number) => (state.pages = n),
+        enumerable: true,
+      },
+      total: {
+        get: () => state.total,
+        /* v8 ignore next -- @preserve */
+        set: (n: number) => (state.total = n),
+        enumerable: true,
+      },
+    });
+
+    instance.all = async (): Promise<Result<InferItem<T>[]>> => {
+      const stream = this.paginate(path, schema, {}, options);
+      const items: InferItem<T>[] = [];
+
+      try {
+        for await (const res of stream) items.push(...res);
+        return { ok: true, data: items };
+      } catch (error) {
+        return {
+          ok: false,
+          error: {
+            type: "network",
+            message: error instanceof Error ? error.message : String(error),
+            cause: error,
+          },
+        };
+      }
+    };
+
+    return instance;
   }
 }

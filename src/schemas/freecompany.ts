@@ -1,217 +1,258 @@
-import * as z from "zod/v4";
-import { Logical, Physical, type World } from "../models";
+import * as z from "zod";
+import { gcid } from "./character";
 
-// /freecompany
-const params = z.object({
+//#region /freecompany
+const focus = {
+  "Not specified": -1,
+  "Role-playing": 0,
+  Leveling: 1,
+  Casual: 2,
+  Hardcore: 3,
+  Dungeons: 4,
+  Guildhests: 5,
+  Trials: 6,
+  Raids: 7,
+  PvP: 8,
+} as const;
+
+const seeking = {
+  "Not specified": -1,
+  Tank: 16,
+  Healer: 17,
+  DPS: 18,
+  Crafter: 19,
+  Gatherer: 20,
+} as const;
+
+const active = {
+  "Weekdays Only": 1,
+  "Weekends Only": 2,
+  Always: 3,
+} as const;
+
+const recruitment = { Closed: 0, Open: 1 } as const;
+
+const housing = {
+  "No Estate or Plot": 0,
+  "Plot Only": 1,
+  "Estate Built": 2,
+} as const;
+
+const order = {
+  "Company formation date (newest to oldest)": 1,
+  "Company formation date (oldest to newest)": 2,
+  "Company name (A to Z)": 3,
+  "Company name (Z to A)": 4,
+  "Membership (high to low)": 5,
+  "Membership (low to high)": 6,
+} as const;
+
+export const params = z.strictObject({
   q: z.string(),
-  worldname: z
-    .union([
-      z.enum(Physical),
-      z.enum(Logical),
-      z.string<World | `${Physical}` | `${Logical}`>(),
-    ])
+  worldname: z.string().optional(),
+  cf_public: z.stringbool().optional(),
+  character_count: z.enum(["1-10", "11-30", "31-50", "50-"]).optional(),
+  activities: z
+    .preprocess((key: keyof typeof focus) => focus[key], z.enum(focus))
     .optional(),
-  character_count: z.literal(["1-10", "11-30", "31-50", "51-"]).optional(),
-  cf_public: z.boolean().optional(),
-  activities: z.number().min(-1).max(8).optional(),
   roles: z
-    .enum({
-      Tank: 16,
-      Healer: 17,
-      DPS: 18,
-      Crafter: 19,
-      Gatherer: 20,
-      "Not specified": -1,
-    })
+    .preprocess((key: keyof typeof seeking) => seeking[key], z.enum(seeking))
     .optional(),
-  activetime: z.number().min(1).max(3).optional(),
-  join: z.boolean().optional(),
-  house: z.number().min(0).max(2).optional(),
-  gcid: z.number().min(0).max(3).optional(),
-  order: z.number().min(1).max(6).optional(),
-  page: z.number().min(1).max(20).optional(),
+  activetime: z
+    .preprocess((key: keyof typeof active) => active[key], z.enum(active))
+    .optional(),
+  join: z
+    .preprocess(
+      (key: keyof typeof recruitment) => recruitment[key],
+      z.enum(recruitment)
+    )
+    .optional(),
+  house: z
+    .preprocess((key: keyof typeof housing) => housing[key], z.enum(housing))
+    .optional(),
+  gcid: z
+    .preprocess((key: keyof typeof gcid) => gcid[key], z.enum(gcid))
+    .optional(),
+  order: z
+    .preprocess((key: keyof typeof order) => order[key], z.enum(order))
+    .optional(),
+  page: z.number().min(1).optional(),
 });
 
-const entries = z.object({
+export const entries = z.strictObject({
   total: z
-    .string()
-    .transform((val) => val.match(/(\d+)/)?.[1].trim() ?? val.trim())
-    .pipe(z.coerce.number())
-    .meta({ selector: "div.parts__fraction", regex: /(\d+)/.source }),
+    .preprocess((val: string) => {
+      return val.match(/(\d+)/)?.[1].trim() ?? val.trim();
+    }, z.coerce.number())
+    .meta({ selector: "div.parts__fraction", pattern: /(\d+)/.source }),
   items: z
-    .array(
-      z.object({
-        id: z
-          .string()
-          .transform((val) => val.match(/(\d+)/)?.[0].trim() ?? val.trim())
-          .pipe(z.string())
-          .meta({
-            selector: "a.entry__block",
-            attribute: "href",
-            regex: /(\d+)/.source,
-          }),
-        name: z.string().meta({ selector: "p.entry__name" }),
-        server: z
-          .string()
-          .transform((val) => {
-            const match = val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/);
-            return match?.groups as { world: string; dc: string };
-          })
-          .pipe(z.object({ world: z.string(), dc: z.string() }))
-          .meta({
-            selector: "p.entry__world:last-of-type",
-            regex: /^(?<world>.+?)\s*\[(?<dc>.*?)\]$/.source,
-          }),
-        crest: z.array(z.url()).meta({
-          selector: "div.entry__freecompany__crest__image > img",
-          attribute: "src",
+    .object({
+      id: z
+        .preprocess((val: string) => {
+          const pattern = /lodestone\/character\/(\d+)\//;
+          return val.match(pattern)?.[1].trim() ?? val.trim();
+        }, z.string())
+        .meta({
+          selector: "a.entry__block",
+          attribute: "href",
+          pattern: /lodestone\/character\/(\d+)\//.source,
         }),
-        grand_company: z
-          .string()
-          .transform(
-            (val) =>
+      name: z.string().meta({ selector: "p.entry__name" }),
+      server: z
+        .preprocess(
+          (val: string) => {
+            const pattern = /(?<world>\w+)\s*\[(?<dc>\w+)\]/;
+            return val.match(pattern)?.groups;
+          },
+          z.object({ world: z.string(), dc: z.string() })
+        )
+        .meta({
+          selector: "p.entry__world:last-of-type",
+          pattern: /(?<world>\w+)\s*\[(?<dc>\w+)\]/.source,
+        }),
+      crest: z.array(z.url()).meta({
+        selector: "div.entry__freecompany__crest__image > img",
+        attribute: "src",
+      }),
+      grand_company: z
+        .preprocess(
+          (val: string) => {
+            return (
               val.match(/(?<name>\D+) <(?<rank>\D+)>/)?.groups ?? val.trim()
-          )
-          .pipe(z.object({ name: z.string(), rank: z.string() }))
-          .meta({
-            selector: "p.entry__world",
-            regex: /(?<name>\D+) <(?<rank>\D+)>/.source,
-          }),
-        active: z
-          .string()
-          .transform((val) => {
-            const match = val.match(/^[^:]+:\s*(.+)$/);
-            return match ? match[1].trim() : val.trim();
-          })
-          .pipe(z.string())
-          .meta({
-            selector: "ul.entry__freecompany__fc-active li:first-of-type",
-            regex: /^[^:]+:\s*(.+)$/.source,
-          }),
-        recruitment: z
-          .string()
-          .transform((val) => {
-            const match = val.match(/^[^:]+:\s*(.+)$/);
-            return match ? match[1].trim() : val.trim();
-          })
-          .pipe(z.string())
-          .meta({
-            selector: "ul.entry__freecompany__fc-active li:last-of-type",
-            regex: /^[^:]+:\s*(.+)$/.source,
-          }),
-        members: z.coerce
-          .number()
-          .meta({ selector: "li.entry__freecompany__fc-member" }),
-        estate: z
-          .string()
-          .meta({ selector: "li.entry__freecompany__fc-housing" }),
-        formed_at: z
-          .string()
-          .transform((val) => {
-            const match = val.match(/ldst_strftime\((\d+)/);
-            return match ? parseInt(match[1], 10) * 1000 : val;
-          })
-          .pipe(z.coerce.date())
-          .meta({
-            selector: "li.entry__freecompany__fc-day > script",
-            regex: /ldst_strftime\((\d+)/.source,
-          }),
-      })
-    )
+            );
+          },
+          z.object({ name: z.string(), rank: z.string() })
+        )
+        .meta({
+          selector: "p.entry__world",
+          pattern: /(?<name>\D+) <(?<rank>\D+)>/.source,
+        }),
+      active: z
+        .preprocess((val: string) => {
+          return val.match(/^[^:]+:\s*(.+)$/)?.[1].trim() ?? val.trim();
+        }, z.string())
+        .meta({
+          selector: "ul.entry__freecompany__fc-active li:first-of-type",
+          pattern: /^[^:]+:\s*(.+)$/.source,
+        }),
+      recruitment: z
+        .preprocess((val: string) => {
+          return val.match(/^[^:]+:\s*(.+)$/)?.[1].trim() ?? val.trim();
+        }, z.string())
+        .meta({
+          selector: "ul.entry__freecompany__fc-active li:last-of-type",
+          pattern: /^[^:]+:\s*(.+)$/.source,
+        }),
+      members: z.coerce
+        .number()
+        .meta({ selector: "li.entry__freecompany__fc-member" }),
+      estate: z
+        .string()
+        .meta({ selector: "li.entry__freecompany__fc-housing" }),
+      formed_at: z
+        .preprocess((val: string) => {
+          const match = val.match(/ldst_strftime\((\d+)/);
+          return match ? parseInt(match[1], 10) * 1000 : val;
+        }, z.coerce.date())
+        .meta({
+          selector: "li.entry__freecompany__fc-day > script",
+          pattern: /ldst_strftime\((\d+)/.source,
+        }),
+    })
+    .array()
     .meta({ selector: "div.freecompanies > div" }),
 });
+//#endregion
 
-// /freecompany/:id
-const profile = z.object({
+//#region /freecompany/{id}
+export const profile = z.strictObject({
   name: z.string().meta({ selector: "h2.entry__name" }),
   server: z
-    .string()
-    .transform((val) => val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/)?.groups)
-    .pipe(z.object({ world: z.string(), dc: z.string() }))
+    .preprocess(
+      (val: string) => {
+        return val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/)?.groups;
+      },
+      z.object({ world: z.string(), dc: z.string() })
+    )
     .meta({
       selector: "p.entry__world:last-of-type",
-      regex: /^(?<world>.+?)\s*\[(?<dc>.*?)\]$/.source,
+      pattern: /^(?<world>.+?)\s*\[(?<dc>.*?)\]$/.source,
     }),
   slogan: z.string().meta({ selector: "p.freecompany__text:first-of-type" }),
   tag: z
-    .string()
-    .transform((val) => val.match(/«(\S+)»/)?.[1].trim() ?? val.trim())
-    .pipe(z.string())
+    .preprocess((val: string) => {
+      return val.match(/«(\S+)»/)?.[1].trim() ?? val.trim();
+    }, z.string())
     .meta({
       selector: "p.freecompany__text > span.freecompany__text__tag",
       regex: /«(\S+)»/.source,
     }),
   formed_at: z
-    .string()
-    .transform((val) => {
+    .preprocess((val: string) => {
       const match = val.match(/ldst_strftime\((\d+)/);
       return match ? parseInt(match[1], 10) * 1000 : val;
-    })
-    .pipe(z.coerce.date())
+    }, z.coerce.date())
     .meta({
       selector: "p.freecompany__text > script",
-      regex: /ldst_strftime\((\d+)/.source,
+      pattern: /ldst_strftime\((\d+)/.source,
     }),
   stats: z.object({
     members: z
-      .string()
-      .transform((val) => val.match(/(\d+)/)?.[1].trim() ?? val.trim())
-      .pipe(z.coerce.number())
+      .preprocess((val: string) => {
+        return val.match(/(\d+)/)?.[1].trim() ?? val.trim();
+      }, z.coerce.number())
       .meta({
         selector: "p.freecompany__text:nth-child(15)",
-        regex: /(\d+)/.source,
+        pattern: /(\d+)/.source,
       }),
     rank: z
-      .string()
-      .transform((val) => val.match(/(\d+)/)?.[1].trim() ?? val.trim())
-      .pipe(z.coerce.number())
+      .preprocess((val: string) => {
+        return val.match(/(\d+)/)?.[1].trim() ?? val.trim();
+      }, z.coerce.number())
       .meta({
         selector: "p.freecompany__text:nth-child(17)",
-        regex: /(\d+)/.source,
+        pattern: /(\d+)/.source,
       }),
     rankings: z.object({
       weekly: z
-        .string()
-        .transform((val) => val.match(/(\d+)/)?.[1].trim() ?? val.trim())
-        .pipe(z.coerce.number())
+        .preprocess((val: string) => {
+          return val.match(/(\d+)/)?.[1].trim() ?? val.trim();
+        }, z.coerce.number())
         .meta({
           selector: "table.character__ranking__data tr:nth-child(1) > td",
-          regex: /(\d+)/.source,
+          pattern: /(\d+)/.source,
         }),
       monthly: z
-        .string()
-        .transform((val) => val.match(/(\d+)/)?.[1].trim() ?? val.trim())
-        .pipe(z.coerce.number())
+        .preprocess((val: string) => {
+          return val.match(/(\d+)/)?.[1].trim() ?? val.trim();
+        }, z.coerce.number())
         .meta({
           selector: "table.character__ranking__data tr:nth-child(2) > td",
-          regex: /(\d+)/.source,
+          pattern: /(\d+)/.source,
         }),
     }),
   }),
   grand_company: z.object({
-    selected: z
-      .string()
-      .transform((val) => val.match(/^(\D+) <\D+>/)?.[1].trim() ?? val.trim())
-      .pipe(z.string())
+    name: z
+      .preprocess((val: string) => {
+        return val.match(/^(\D+) <\D+>/)?.[1].trim() ?? val.trim();
+      }, z.string())
       .meta({
         selector: "p.entry__world:first-of-type",
-        regex: /^(\D+) <\D+>/.source,
+        pattern: /^(\D+) <\D+>/.source,
       }),
     reputation: z
-      .array(
-        z.object({
-          name: z
-            .string()
-            .meta({ selector: "p.freecompany__reputation__gcname" }),
-          icon: z.url().meta({
-            selector: "div.freecompany__reputation__icon > img",
-            attribute: "src",
-          }),
-          rank: z
-            .string()
-            .meta({ selector: "p.freecompany__reputation__rank" }),
-        })
-      )
+      .object({
+        name: z
+          .string()
+          .meta({ selector: "p.freecompany__reputation__gcname" }),
+        icon: z.url().meta({
+          selector: "div.freecompany__reputation__icon > img",
+          attribute: "src",
+        }),
+        rank: z.string().meta({ selector: "p.freecompany__reputation__rank" }),
+      })
+      .array()
       .meta({ selector: "div.freecompany__reputation" }),
   }),
   estate: z
@@ -228,73 +269,71 @@ const profile = z.object({
     active: z.string().meta({ selector: "p.freecompany__text:nth-child(33)" }),
     recruitment: z.string().meta({ selector: "span.freecompany__recruitment" }),
     focus: z
-      .array(
-        z.object({
-          name: z.string().meta({ selector: "p" }),
-          icon: z.url().meta({ selector: "div > img", attribute: "src" }),
-        })
-      )
+      .object({
+        name: z.string().meta({ selector: "p" }),
+        icon: z.url().meta({ selector: "div > img", attribute: "src" }),
+      })
+      .array()
       .meta({
         selector: 'ul.freecompany__focus_icon > li:not([class*="off"])',
       }),
     seeking: z
-      .array(
-        z.object({
-          name: z.string().meta({ selector: "img", attribute: "alt" }),
-          icon: z.url().meta({ selector: "img", attribute: "src" }),
-        })
-      )
+      .object({
+        name: z.string().meta({ selector: "img", attribute: "alt" }),
+        icon: z.url().meta({ selector: "img", attribute: "src" }),
+      })
+      .array()
       .meta({ selector: "ul.freecompany__seeking_icon > li" }),
   }),
 });
+//#endregion
 
-// /freecompany/:id/:key
-const columns = {
-  member: z.object({
-    total: z
-      .string()
-      .transform((val) => val.match(/(\d+)/)?.[1].trim() ?? val.trim())
-      .pipe(z.coerce.number())
-      .meta({ selector: "div.parts__fraction", regex: /(\d+)/.source }),
-    items: z
-      .array(
-        z.object({
-          id: z
-            .string()
-            .transform((val) => val.match(/(\d+)/)?.[0].trim() ?? val.trim())
-            .pipe(z.string())
-            .meta({
-              selector: "a.cf-member-list",
-              attribute: "href",
-              regex: /(\d+)/.source,
-            }),
-          name: z.string().meta({ selector: "p.entry__name" }),
-          avatar: z.url().meta({
-            selector: "div.entry__chara__face > img",
-            attribute: "src",
-          }),
-          server: z
-            .string()
-            .regex(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/)
-            .transform((val) => {
-              const match = val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/);
-              return match?.groups as { world: string; dc: string };
-            })
-            .pipe(z.object({ world: z.string(), dc: z.string() }))
-            .meta({ selector: "p.entry__world" }),
-          rank: z.object({
-            name: z.string().meta({
-              selector: "ul.entry__chara_info > li:first-of-type > span",
-            }),
-            icon: z.url().meta({
-              selector: "ul.entry__chara_info > li:first-of-type > img",
-              attribute: "src",
-            }),
-          }),
-        })
-      )
-      .meta({ selector: "div.freecompany_characters li.entry" }),
-  }),
-};
-
-export default { params, entries, profile, columns } as const;
+//#region /freecompany/{id}/member
+export const member = z.strictObject({
+  total: z
+    .preprocess((val: string) => {
+      return val.match(/(\d+)/)?.[1].trim() ?? val.trim();
+    }, z.coerce.number())
+    .meta({ selector: "div.parts__fraction", pattern: /(\d+)/.source }),
+  items: z
+    .object({
+      id: z
+        .preprocess((val: string) => {
+          return val.match(/(\d+)/)?.[1].trim() ?? val.trim();
+        }, z.coerce.number())
+        .meta({
+          selector: "a.cf-member-list",
+          attribute: "href",
+          pattern: /(\d+)/.source,
+        }),
+      name: z.string().meta({ selector: "p.entry__name" }),
+      avatar: z.url().meta({
+        selector: "div.entry__chara__face > img",
+        attribute: "src",
+      }),
+      server: z
+        .preprocess(
+          (val: string) => {
+            const match = val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/);
+            return match?.groups as { world: string; dc: string };
+          },
+          z.object({ world: z.string(), dc: z.string() })
+        )
+        .meta({
+          selector: "p.entry__world",
+          pattern: /^(?<world>.+?)\s*\[(?<dc>.*?)\]$/.source,
+        }),
+      rank: z.object({
+        name: z.string().meta({
+          selector: "ul.entry__chara_info > li:first-of-type > span",
+        }),
+        icon: z.url().meta({
+          selector: "ul.entry__chara_info > li:first-of-type > img",
+          attribute: "src",
+        }),
+      }),
+    })
+    .array()
+    .meta({ selector: "div.freecompany_characters li.entry" }),
+});
+//#endregion
