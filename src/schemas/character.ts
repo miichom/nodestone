@@ -82,7 +82,7 @@ const clan = {
   Veena: "tribe_16",
 } as const;
 
-export const gcid = {
+const gcid = {
   None: 0,
   Maelstrom: 1,
   "Order of the Twin Adder": 2,

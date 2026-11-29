@@ -1,5 +1,4 @@
 import * as z from "zod";
-import { gcid } from "./character";
 
 //#region /freecompany
 const focus = {
@@ -36,6 +35,13 @@ const housing = {
   "No Estate or Plot": 0,
   "Plot Only": 1,
   "Estate Built": 2,
+} as const;
+
+const gcid = {
+  None: 0,
+  Maelstrom: 1,
+  "Order of the Twin Adder": 2,
+  "Immortal Flames": 3,
 } as const;
 
 const order = {
