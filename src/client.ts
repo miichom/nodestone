@@ -171,7 +171,6 @@ export class Client {
         if (schema instanceof z.ZodDefault) return schema.def.defaultValue;
         return undefined;
       }
-
       case "array": {
         if (!meta?.selector) return undefined;
         const nodes = Array.from(dom.querySelectorAll(meta.selector as string));
@@ -196,11 +195,13 @@ export class Client {
           })
           .filter((value) => value !== undefined);
       }
-
       case "object": {
         const entries = Object.entries((schema as unknown as z.ZodObject).shape)
           .map(([key, value]) => [key, this.#extract(dom, value as z.ZodType)])
-          .filter(([_, value]) => value !== undefined);
+          .filter(
+            ([_, value]) =>
+              value !== undefined && (!Array.isArray(value) || value.length > 0)
+          );
 
         return entries.length > 0 ? Object.fromEntries(entries) : undefined;
       }
@@ -330,7 +331,7 @@ export class Client {
       const items: InferItem<T>[] = [];
 
       try {
-        for await (const res of stream) items.push(...res);
+        for await (const res of stream) items.push(...(res.ok ? res.data : []));
         return { ok: true, data: items };
       } catch (error) {
         return {

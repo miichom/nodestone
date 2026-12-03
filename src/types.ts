@@ -54,7 +54,7 @@ export type InferPaginated<T> = {
   page: number;
   pages: number;
   total: number | undefined;
-} & AsyncGenerator<InferItem<T>[], InferItem<T>[]>;
+} & AsyncGenerator<Result<InferItem<T>[]>, Result<InferItem<T>[]>>;
 
 export type ClientError =
   | { type: "network"; message: string; cause?: unknown }

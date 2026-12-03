@@ -190,7 +190,8 @@ export const profile = z.strictObject({
       selector: "div.character__detail__image img",
       attribute: "src",
     })
-    .optional(),
+    .nullable()
+    .default(null),
   server: z
     .preprocess(
       (val: string) => {
@@ -203,7 +204,11 @@ export const profile = z.strictObject({
       selector: "p.frame__chara__world",
       pattern: /(?<world>\w+)\s*\[(?<dc>\w+)\]/.source,
     }),
-  title: z.string().meta({ selector: "p.frame__chara__title" }),
+  title: z
+    .string()
+    .nullable()
+    .default(null)
+    .meta({ selector: "p.frame__chara__title" }),
   bio: z.string().meta({ selector: "div.character__character_profile" }),
   race: z
     .preprocess((val: string) => {
@@ -271,7 +276,8 @@ export const profile = z.strictObject({
         }),
       }),
     })
-    .optional(),
+    .nullable()
+    .default(null),
   free_company: z
     .object({
       id: z
@@ -280,21 +286,22 @@ export const profile = z.strictObject({
           return val.match(pattern)?.[1].trim() ?? val.trim();
         }, z.string())
         .meta({
-          selector: 'a.entry__freecompany[href*="/pvpteam/"]',
+          selector: 'a.entry__freecompany[href*="/freecompany/"]',
           attribute: "href",
           pattern: /lodestone\/freecompany\/(\S+)\//.source,
         }),
       name: z.string().meta({
         selector:
-          'a.entry__freecompany[href*="/pvpteam/"] div.character__freecompany__name > h4',
+          'a.entry__freecompany[href*="/freecompany/"] div.character__freecompany__name > h4',
       }),
       crest: z.url().array().meta({
         selector:
-          'a.entry__freecompany[href*="/pvpteam/"] div.character__freecompany__crest__image > img',
+          'a.entry__freecompany[href*="/freecompany/"] div.character__freecompany__crest__image > img',
         attribute: "src",
       }),
     })
-    .optional(),
+    .nullable()
+    .default(null),
   pvp_team: z
     .object({
       id: z
@@ -317,7 +324,8 @@ export const profile = z.strictObject({
         attribute: "src",
       }),
     })
-    .optional(),
+    .nullable()
+    .default(null),
   stats: z
     .object({
       key: z.string().meta({ selector: "p.character__param__text" }),
