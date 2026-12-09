@@ -13,19 +13,19 @@ If you need help or run into any issues, please [open an issue](https://github.c
 npm install @xivapi/nodestone # or pnpm/yarn/bun/deno
 ```
 
-## Examples
+## Basic Example
 
 ```ts
-import { Nodestone } from "@xivapi/nodestone";
+import { Character } from "@xivapi/nodestone";
 
-const client = new Nodestone();
-const char = await client.character.get(12345678);
+const client = new Character();
+const char = await client.get(12345678);
 
 console.log(char.name); // string
 console.log(await char.mounts()); // object[]
 
 const params = { q: "John Finalfantasyxiv" };
-const entries = await client.character.search(params);
+const entries = await client.search(params);
 
 console.log(entries.all()); // []
 console.log(entries.get(1)); // {}
@@ -46,7 +46,7 @@ For details on getting started, coding standards, and submitting PRs, please ref
 
 ## License
 
-This project is licensed under the MIT License. See [`LICENSE`](/packages/nodestone/LICENSE) for details.
+This project is licensed under the MIT License. See [`LICENSE`](/LICENSE) for details.
 
 [The Lodestone]: https://na.finalfantasyxiv.com/lodestone/
 [Discord]: https://discord.gg/MFFVHWC
