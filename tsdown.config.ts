@@ -3,7 +3,7 @@ import { defineConfig } from "tsdown";
 export default defineConfig({
   entry: {
     index: "src/index.ts",
-    "schemas/*": "src/schemas/*.ts",
+    "*": "src/lib/*.ts",
   },
   attw: true,
   publint: true,
