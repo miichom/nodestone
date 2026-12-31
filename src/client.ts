@@ -1,11 +1,63 @@
-import { consola, LogLevels } from "consola";
+import { consola, type LogLevel, LogLevels } from "consola";
 import { parseHTML } from "linkedom/worker";
-import { ofetch } from "ofetch";
+import { type FetchOptions, ofetch } from "ofetch";
 import pc from "picocolors";
 import { runtime } from "std-env";
 import * as z from "zod";
 import pkg from "../package.json" with { type: "json" };
-import type { $Client, ClientOptions, RequestInfo } from "./types";
+
+declare module "zod" {
+  interface GlobalMeta {
+    selector: string;
+    attribute?: string;
+  }
+}
+
+export type InferSchema<T> = T | z.core.ZodStandardJSONSchemaPayload<T>;
+
+export type RequestInfo<P, Q> = [P | Q] extends [never]
+  ? string
+  : ([P] extends [never] ? unknown : { params: P }) &
+      ([Q] extends [never] ? unknown : { query: Q });
+
+export interface ClientOptions<
+  T extends z.ZodType,
+  P extends Record<string, unknown> = never,
+  Q extends Record<string, unknown> = never,
+> extends Omit<
+  FetchOptions<"text", Document>,
+  "baseURL" | "params" | "query" | "responseType"
+> {
+  schema: InferSchema<T>;
+  dev?: boolean | LogLevel;
+  locale?: "de" | "eu" | "fr" | "jp" | "na";
+  query?: z.ZodType<InferSchema<Q>>;
+  route?: string | ((params: P) => string);
+}
+
+export interface $Client<
+  T extends z.ZodType,
+  P extends Record<string, unknown> = never,
+  Q extends Record<string, unknown> = never,
+> {
+  (
+    request: RequestInfo<P, Q>,
+    options?: Partial<ClientOptions<T, P, Q>>,
+  ): Promise<z.output<T> | null>;
+  create: <
+    T extends z.ZodType,
+    P extends Record<string, unknown> = never,
+    Q extends Record<string, unknown> = never,
+  >(
+    route: string | ((params: P) => string),
+    globalOptions?: ClientOptions<T, P, Q>,
+  ) => $Client<T, P, Q>;
+  raw: (
+    request: RequestInfo<P, Q>,
+    options?: Partial<ClientOptions<T, P, Q>>,
+  ) => Promise<Document | null>;
+  registry: { schema?: InferSchema<T>; query?: z.ZodType<InferSchema<Q>> };
+}
 
 export function createClient<
   T extends z.ZodType,
@@ -16,7 +68,7 @@ export function createClient<
 
   const $fetch = async (
     request: RequestInfo<P, Q>,
-    options: Partial<ClientOptions<T, P, Q>> = {}
+    options: Partial<ClientOptions<T, P, Q>> = {},
   ): Promise<Document | null> => {
     const { dev = false, locale = "na", ...fetchOptions } = options;
 
@@ -44,14 +96,14 @@ export function createClient<
         "User-Agent": `Mozilla/5.0 (Android 16; Mobile; rv:147.0) Gecko/147.0 Firefox/147.0 (+${runtime}; ${pkg.name.split("/")[1]}/${pkg.version}; +${pkg.homepage})`,
       },
       query: query?.parse(
-        isObject && "query" in request ? request.query : undefined
+        isObject && "query" in request ? request.query : undefined,
       ),
       parseResponse: (html) => parseHTML(html).document,
       onRequest: ({ request, options }) => {
         const path = request.toString().replace(/^\//, "").split("?")[0];
         const url = new URL(path, options.baseURL);
         logger.verbose(
-          `${pc.bgWhiteBright(` ${options.method} `)} ${pc.whiteBright(url.toString())}`
+          `${pc.bgWhiteBright(` ${options.method} `)} ${pc.whiteBright(url.toString())}`,
         );
       },
       onRequestError: (ctx) => logger.trace(ctx),
@@ -59,8 +111,8 @@ export function createClient<
         const uri = new URL(response.url || request.toString());
         logger.verbose(
           `${(response.ok ? pc.bgGreen : pc.bgRed)(
-            pc.black(` ${response.status} `)
-          )} ${pc.whiteBright(uri.toString().split("?")[0])}${pc.dim(uri.search)}`
+            pc.black(` ${response.status} `),
+          )} ${pc.whiteBright(uri.toString().split("?")[0])}${pc.dim(uri.search)}`,
         );
       },
       onResponseError: (ctx) => logger.trace(ctx),
@@ -69,7 +121,7 @@ export function createClient<
 
   const $extract = <T extends z.ZodType>(
     dom: Document | Element,
-    schema: T
+    schema: T,
   ): unknown => {
     const meta = z.globalRegistry.get(schema);
 
@@ -130,7 +182,8 @@ export function createClient<
           .map(([key, value]) => [key, $extract(dom, value as z.ZodType)])
           .filter(
             ([_, value]) =>
-              value !== undefined && (!Array.isArray(value) || value.length > 0)
+              value !== undefined &&
+              (!Array.isArray(value) || value.length > 0),
           );
 
         return entries.length > 0 ? Object.fromEntries(entries) : undefined;
@@ -138,7 +191,7 @@ export function createClient<
     }
 
     throw new TypeError(
-      `${schema.type} is unsupported or does not contain metadata. If you believe this is an error, please report it at ${pkg.bugs}.`
+      `${schema.type} is unsupported or does not contain metadata. If you believe this is an error, please report it at ${pkg.bugs}.`,
     );
   };
 
@@ -160,7 +213,7 @@ export function createClient<
     Q extends Record<string, unknown> = never,
   >(
     route: string | ((params: P) => string),
-    customGlobalOptions?: ClientOptions<T, P, Q>
+    customGlobalOptions?: ClientOptions<T, P, Q>,
   ) =>
     createClient(Object.assign({ route }, globalOptions, customGlobalOptions));
 

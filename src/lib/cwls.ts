@@ -16,7 +16,6 @@ const $cwls = nodestone.create(
         }, z.coerce.date())
         .meta({
           selector: "span.frame__cwls__formed > script",
-          pattern: /ldst_strftime\((\d+)/.source,
         }),
       members: z
         .array(
@@ -41,11 +40,10 @@ const $cwls = nodestone.create(
                   const match = val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/);
                   return match?.groups as { world: string; dc: string };
                 },
-                z.object({ world: z.string(), dc: z.string() })
+                z.object({ world: z.string(), dc: z.string() }),
               )
               .meta({
                 selector: "p.entry__world",
-                pattern: /^(?<world>.+?)\s*\[(?<dc>.*?)\]$/.source,
               }),
             rank: z
               .object({
@@ -59,13 +57,13 @@ const $cwls = nodestone.create(
               })
               .nullable()
               .default(null),
-          })
+          }),
         )
         .meta({
           selector: "div.linkshell_characters div.entry__bg",
         }),
     }),
-  }
+  },
 );
 
 const region = {
@@ -117,7 +115,6 @@ export const cwls = Object.assign($cwls, {
               .meta({
                 selector: "a",
                 attribute: "href",
-                pattern: /lodestone\/crossworld_linkshell\/(\d+)\//.source,
               }),
             name: z.string().meta({ selector: "div > h4" }),
             server: z.object({
@@ -126,7 +123,7 @@ export const cwls = Object.assign($cwls, {
             members: z.coerce
               .number()
               .meta({ selector: "li:last-of-type > span" }),
-          })
+          }),
         )
         .meta({ selector: "div.linkshells > div" }),
     }),

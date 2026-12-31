@@ -1,9 +1,8 @@
 import * as z from "zod";
 import { nodestone } from "../client";
-import type { NumberResolvable } from "../types";
 
 const $freecompany = nodestone.create(
-  ({ id }: { id: NumberResolvable }) => `/freecompany/${id}`,
+  ({ id }: { id: string | number }) => `/freecompany/${id}`,
   {
     schema: z.object({
       name: z.string().meta({ selector: "h2.entry__name" }),
@@ -12,11 +11,10 @@ const $freecompany = nodestone.create(
           (val: string) => {
             return val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/)?.groups;
           },
-          z.object({ world: z.string(), dc: z.string() })
+          z.object({ world: z.string(), dc: z.string() }),
         )
         .meta({
           selector: "p.entry__world:last-of-type",
-          pattern: /^(?<world>.+?)\s*\[(?<dc>.*?)\]$/.source,
         }),
       slogan: z
         .string()
@@ -27,7 +25,6 @@ const $freecompany = nodestone.create(
         }, z.string())
         .meta({
           selector: "p.freecompany__text > span.freecompany__text__tag",
-          regex: /«(\S+)»/.source,
         }),
       formed_at: z
         .preprocess((val: string) => {
@@ -36,7 +33,6 @@ const $freecompany = nodestone.create(
         }, z.coerce.date())
         .meta({
           selector: "p.freecompany__text > script",
-          pattern: /ldst_strftime\((\d+)/.source,
         }),
       stats: z.object({
         members: z
@@ -45,7 +41,6 @@ const $freecompany = nodestone.create(
           }, z.coerce.number())
           .meta({
             selector: "p.freecompany__text:nth-child(15)",
-            pattern: /(\d+)/.source,
           }),
         rank: z
           .preprocess((val: string) => {
@@ -53,7 +48,6 @@ const $freecompany = nodestone.create(
           }, z.coerce.number())
           .meta({
             selector: "p.freecompany__text:nth-child(17)",
-            pattern: /(\d+)/.source,
           }),
         rankings: z.object({
           weekly: z
@@ -63,7 +57,6 @@ const $freecompany = nodestone.create(
             }, z.coerce.number())
             .meta({
               selector: "table.character__ranking__data tr:nth-child(1) > td",
-              pattern: /(\d+)/.source,
             }),
           monthly: z
             .preprocess((val: string) => {
@@ -72,7 +65,6 @@ const $freecompany = nodestone.create(
             }, z.coerce.number())
             .meta({
               selector: "table.character__ranking__data tr:nth-child(2) > td",
-              pattern: /(\d+)/.source,
             }),
         }),
       }),
@@ -83,7 +75,6 @@ const $freecompany = nodestone.create(
           }, z.string())
           .meta({
             selector: "p.entry__world:first-of-type",
-            pattern: /^(\D+) <\D+>/.source,
           }),
         reputation: z
           .object({
@@ -136,7 +127,7 @@ const $freecompany = nodestone.create(
           .meta({ selector: "ul.freecompany__seeking_icon > li" }),
       }),
     }),
-  }
+  },
 );
 
 const focus = {
@@ -204,7 +195,7 @@ export const freecompany = Object.assign($freecompany, {
       roles: z
         .preprocess(
           (key: keyof typeof seeking) => seeking[key],
-          z.enum(seeking)
+          z.enum(seeking),
         )
         .optional(),
       activetime: z
@@ -213,13 +204,13 @@ export const freecompany = Object.assign($freecompany, {
       join: z
         .preprocess(
           (key: keyof typeof recruitment) => recruitment[key],
-          z.enum(recruitment)
+          z.enum(recruitment),
         )
         .optional(),
       house: z
         .preprocess(
           (key: keyof typeof housing) => housing[key],
-          z.enum(housing)
+          z.enum(housing),
         )
         .optional(),
       gcid: z
@@ -246,7 +237,6 @@ export const freecompany = Object.assign($freecompany, {
             .meta({
               selector: "a.entry__block",
               attribute: "href",
-              pattern: /lodestone\/character\/(\d+)\//.source,
             }),
           name: z.string().meta({ selector: "p.entry__name" }),
           server: z
@@ -255,11 +245,10 @@ export const freecompany = Object.assign($freecompany, {
                 const pattern = /(?<world>\w+)\s*\[(?<dc>\w+)\]/;
                 return val.match(pattern)?.groups;
               },
-              z.object({ world: z.string(), dc: z.string() })
+              z.object({ world: z.string(), dc: z.string() }),
             )
             .meta({
               selector: "p.entry__world:last-of-type",
-              pattern: /(?<world>\w+)\s*\[(?<dc>\w+)\]/.source,
             }),
           crest: z.array(z.url()).meta({
             selector: "div.entry__freecompany__crest__image > img",
@@ -272,7 +261,7 @@ export const freecompany = Object.assign($freecompany, {
                   val.match(/(?<name>\D+) <(?<rank>\D+)>/)?.groups ?? val.trim()
                 );
               },
-              z.object({ name: z.string(), rank: z.string() })
+              z.object({ name: z.string(), rank: z.string() }),
             )
             .meta({
               selector: "p.entry__world",
@@ -284,7 +273,6 @@ export const freecompany = Object.assign($freecompany, {
             }, z.string())
             .meta({
               selector: "ul.entry__freecompany__fc-active li:first-of-type",
-              pattern: /^[^:]+:\s*(.+)$/.source,
             }),
           recruitment: z
             .preprocess((val: string) => {
@@ -292,7 +280,6 @@ export const freecompany = Object.assign($freecompany, {
             }, z.string())
             .meta({
               selector: "ul.entry__freecompany__fc-active li:last-of-type",
-              pattern: /^[^:]+:\s*(.+)$/.source,
             }),
           members: z.coerce
             .number()
@@ -307,7 +294,6 @@ export const freecompany = Object.assign($freecompany, {
             }, z.coerce.date())
             .meta({
               selector: "li.entry__freecompany__fc-day > script",
-              pattern: /ldst_strftime\((\d+)/.source,
             }),
         })
         .array()
@@ -317,7 +303,7 @@ export const freecompany = Object.assign($freecompany, {
 });
 
 export const members = nodestone.create(
-  ({ id }: { id: NumberResolvable }) => `/freecompany/${id}/member`,
+  ({ id }: { id: string | number }) => `/freecompany/${id}/member`,
   {
     schema: z.object({
       total: z
@@ -347,11 +333,10 @@ export const members = nodestone.create(
                 const match = val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/);
                 return match?.groups as { world: string; dc: string };
               },
-              z.object({ world: z.string(), dc: z.string() })
+              z.object({ world: z.string(), dc: z.string() }),
             )
             .meta({
               selector: "p.entry__world",
-              pattern: /^(?<world>.+?)\s*\[(?<dc>.*?)\]$/.source,
             }),
           rank: z.object({
             name: z.string().meta({
@@ -366,5 +351,5 @@ export const members = nodestone.create(
         .array()
         .meta({ selector: "div.freecompany_characters li.entry" }),
     }),
-  }
+  },
 );

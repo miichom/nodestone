@@ -1,9 +1,8 @@
 import * as z from "zod";
 import { nodestone } from "../client";
-import type { NumberResolvable } from "../types";
 
 const $linkshell = nodestone.create(
-  ({ id }: { id: NumberResolvable }) => `/linkshell/${id}`,
+  ({ id }: { id: string | number }) => `/linkshell/${id}`,
   {
     schema: z.object({
       name: z.string().meta({ selector: "p.frame__chara__name" }),
@@ -17,7 +16,6 @@ const $linkshell = nodestone.create(
               .meta({
                 selector: "a.cf-member-list",
                 attribute: "href",
-                pattern: /(\d+)/.source,
               }),
             name: z.string().meta({ selector: "p.entry__name" }),
             avatar: z.url().meta({
@@ -30,11 +28,10 @@ const $linkshell = nodestone.create(
                   const match = val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/);
                   return match?.groups as { world: string; dc: string };
                 },
-                z.object({ world: z.string(), dc: z.string() })
+                z.object({ world: z.string(), dc: z.string() }),
               )
               .meta({
                 selector: "p.entry__world",
-                pattern: /^(?<world>.+?)\s*\[(?<dc>.*?)\]$/.source,
               }),
             rank: z
               .object({
@@ -48,11 +45,11 @@ const $linkshell = nodestone.create(
               })
               .nullable()
               .default(null),
-          })
+          }),
         )
         .meta({ selector: "div.linkshell_characters div.entry__bg" }),
     }),
-  }
+  },
 );
 
 const order = {
@@ -93,7 +90,6 @@ export const linkshell = Object.assign($linkshell, {
               .meta({
                 selector: "a",
                 attribute: "href",
-                pattern: /lodestone\/linkshell\/(\d+)\//.source,
               }),
             name: z.string().meta({ selector: "h4" }),
             server: z
@@ -102,16 +98,15 @@ export const linkshell = Object.assign($linkshell, {
                   const match = val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/);
                   return match?.groups as { world: string; dc: string };
                 },
-                z.object({ world: z.string(), dc: z.string() })
+                z.object({ world: z.string(), dc: z.string() }),
               )
               .meta({
                 selector: "li.btn__icon__inner--left",
-                regex: /^(?<world>.+?)\s*\[(?<dc>.*?)\]$/.source,
               }),
             members: z.coerce
               .number()
               .meta({ selector: "li.btn__icon__inner--right > span" }),
-          })
+          }),
         )
         .meta({ selector: "div.linkshells > div" }),
     }),

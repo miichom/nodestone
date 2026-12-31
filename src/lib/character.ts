@@ -1,6 +1,5 @@
 import * as z from "zod";
 import { nodestone } from "../client";
-import type { NumberResolvable } from "../types";
 
 const race = {
   Hyur: "race_1",
@@ -33,7 +32,7 @@ const clan = {
 } as const;
 
 const $character = nodestone.create(
-  ({ id }: { id: NumberResolvable }) => `/character/${id}`,
+  ({ id }: { id: string | number }) => `/character/${id}`,
   {
     schema: z.object({
       name: z.string().meta({ selector: "p.frame__chara__name" }),
@@ -55,11 +54,10 @@ const $character = nodestone.create(
             const pattern = /(?<world>\w+)\s*\[(?<dc>\w+)\]/;
             return val.match(pattern)?.groups;
           },
-          z.object({ world: z.string(), dc: z.string() })
+          z.object({ world: z.string(), dc: z.string() }),
         )
         .meta({
           selector: "p.frame__chara__world",
-          pattern: /(?<world>\w+)\s*\[(?<dc>\w+)\]/.source,
         }),
       title: z
         .string()
@@ -75,7 +73,6 @@ const $character = nodestone.create(
         .meta({
           selector:
             "div.character-block:nth-child(2) p.character-block__profile",
-          pattern: `(${Object.keys(race).join("|")})`,
         }),
       clan: z
         .preprocess((val: string) => {
@@ -85,7 +82,6 @@ const $character = nodestone.create(
         .meta({
           selector:
             "div.character-block:nth-child(2) p.character-block__profile",
-          pattern: `(${Object.keys(clan).join("|")})`,
         }),
       gender: z
         .preprocess(
@@ -93,12 +89,11 @@ const $character = nodestone.create(
             const match = val.match(/([♀,♂])/)?.[1];
             return match === "♂" ? "Male" : "Female";
           },
-          z.literal(["Male", "Female"])
+          z.literal(["Male", "Female"]),
         )
         .meta({
           selector:
             "div.character-block:nth-child(2) p.character-block__profile",
-          pattern: /([♀,♂])/.source,
         }),
       nameday: z.string().meta({ selector: "p.character-block__birth" }),
       guardian: z
@@ -117,7 +112,6 @@ const $character = nodestone.create(
             .meta({
               selector:
                 "div.character-block:nth-of-type(4) p.character-block__profile",
-              pattern: /(\D+) \/ \D+/.source,
             }),
           rank: z.object({
             name: z
@@ -128,7 +122,6 @@ const $character = nodestone.create(
               .meta({
                 selector:
                   "div.character-block:nth-of-type(4) p.character-block__profile",
-                pattern: /\D+ \/ (\D+)/.source,
               }),
             icon: z.url().meta({
               selector: "div.character-block:nth-of-type(4) > img",
@@ -148,7 +141,6 @@ const $character = nodestone.create(
             .meta({
               selector: 'a.entry__freecompany[href*="/freecompany/"]',
               attribute: "href",
-              pattern: /lodestone\/freecompany\/(\S+)\//.source,
             }),
           name: z.string().meta({
             selector:
@@ -172,7 +164,6 @@ const $character = nodestone.create(
             .meta({
               selector: 'a.entry__freecompany[href*="/pvpteam/"]',
               attribute: "href",
-              pattern: /lodestone\/pvpteam\/(\S+)\//.source,
             }),
           name: z.string().meta({
             selector:
@@ -202,15 +193,14 @@ const $character = nodestone.create(
               value: groups?.value,
             };
           },
-          z.object({ key: z.string(), value: z.coerce.number() })
+          z.object({ key: z.string(), value: z.coerce.number() }),
         )
         .array()
         .meta({
           selector: "table.character__param__list tr",
-          pattern: /^(?<key>\D+)(?<value>\d+)/.source,
         }),
     }),
-  }
+  },
 );
 
 const classjob = {
@@ -297,14 +287,14 @@ export const character = Object.assign($character, {
       classjob: z
         .preprocess(
           (key: keyof typeof classjob) => classjob[key],
-          z.enum(classjob)
+          z.enum(classjob),
         )
         .optional(),
       race_tribe: z
         .preprocess(
           (key: keyof typeof race & keyof typeof clan) =>
             race[key] ?? clan[key],
-          z.union([z.enum(race), z.enum(clan)])
+          z.union([z.enum(race), z.enum(clan)]),
         )
         .optional(),
       gcid: z
@@ -314,7 +304,7 @@ export const character = Object.assign($character, {
       blog_lang: z
         .preprocess(
           (key: keyof typeof blog_lang) => blog_lang[key],
-          z.enum(blog_lang)
+          z.enum(blog_lang),
         )
         .array()
         .optional(),
@@ -339,7 +329,6 @@ export const character = Object.assign($character, {
             .meta({
               selector: "a.entry__chara__link",
               attribute: "href",
-              pattern: /lodestone\/character\/(\d+)\//.source,
             }),
           name: z.string().meta({ selector: "p.entry__name" }),
           avatar: z.url().meta({
@@ -352,16 +341,15 @@ export const character = Object.assign($character, {
                 const pattern = /(?<world>\w+)\s*\[(?<dc>\w+)\]/;
                 return val.match(pattern)?.groups;
               },
-              z.object({ world: z.string(), dc: z.string() })
+              z.object({ world: z.string(), dc: z.string() }),
             )
             .meta({
               selector: "p.entry__world",
-              pattern: /(?<world>\w+)\s*\[(?<dc>\w+)\]/.source,
             }),
           blog_lang: z
             .preprocess(
               (val: string) => val.toLowerCase().split("/"),
-              z.literal(["en", "fr", "de", "ja"]).array()
+              z.literal(["en", "fr", "de", "ja"]).array(),
             )
             .meta({ selector: "div.entry__chara__lang" }),
         })
@@ -372,7 +360,7 @@ export const character = Object.assign($character, {
 });
 
 export const achievements = nodestone.create(
-  ({ id }: { id: NumberResolvable }) => `/character/${id}/achievement`,
+  ({ id }: { id: string | number }) => `/character/${id}/achievement`,
   {
     query: z.object({
       order: z
@@ -381,7 +369,7 @@ export const achievements = nodestone.create(
             if (key === "Sort by oldest") return 2;
             return 1;
           },
-          z.enum({ "Sort by most recent": 1, "Sort by oldest": 2 })
+          z.enum({ "Sort by most recent": 1, "Sort by oldest": 2 }),
         )
         .optional(),
       page: z.number().min(1).optional(),
@@ -406,8 +394,6 @@ export const achievements = nodestone.create(
             .meta({
               selector: "a",
               attribute: "href",
-              pattern: /lodestone\/character\/\d+\/achievement\/detail\/(\d+)/
-                .source,
             }),
           name: z
             .preprocess((val: string) => {
@@ -416,7 +402,6 @@ export const achievements = nodestone.create(
             }, z.string())
             .meta({
               selector: "p.entry__activity__txt",
-              pattern: /"(\D+)"/.source,
             }),
           icon: z.url().meta({ selector: "img", attribute: "src" }),
           obtained_at: z
@@ -426,17 +411,16 @@ export const achievements = nodestone.create(
             }, z.coerce.number())
             .meta({
               selector: "time.entry__activity__time > script",
-              pattern: /ldst_strftime\((\d+)/.source,
             }),
         })
         .array()
         .meta({ selector: "div.ldst__bg li.entry" }),
     }),
-  }
+  },
 );
 
 export const classjobs = nodestone.create(
-  ({ id }: { id: NumberResolvable }) => `/character/${id}/class_job`,
+  ({ id }: { id: string | number }) => `/character/${id}/class_job`,
   {
     schema: z.strictObject({
       dow_dom: z
@@ -448,7 +432,6 @@ export const classjobs = nodestone.create(
             }, z.string())
             .meta({
               selector: "div.character__job__name",
-              pattern: /^([^[(]+)/.source,
             }),
           level: z.coerce
             .number()
@@ -462,11 +445,10 @@ export const classjobs = nodestone.create(
               z.object({
                 current: z.coerce.number().default(0),
                 max: z.coerce.number().default(0),
-              })
+              }),
             )
             .meta({
               selector: "div.character__job__exp",
-              pattern: /^(?<current>[\d,. ]+) \/ (?<max>[\d,. ]+)/.source,
             }),
         })
         .array()
@@ -483,7 +465,6 @@ export const classjobs = nodestone.create(
             }, z.string())
             .meta({
               selector: "div.character__job__name",
-              pattern: /^([^[(]+)/.source,
             }),
           level: z.coerce
             .number()
@@ -497,11 +478,10 @@ export const classjobs = nodestone.create(
               z.object({
                 current: z.coerce.number().default(0),
                 max: z.coerce.number().default(0),
-              })
+              }),
             )
             .meta({
               selector: "div.character__job__exp",
-              pattern: /^(?<current>[\d,. ]+) \/ (?<max>[\d,. ]+)/.source,
             }),
         })
         .array()
@@ -524,11 +504,10 @@ export const classjobs = nodestone.create(
               z.object({
                 current: z.coerce.number().default(0),
                 max: z.coerce.number().default(0),
-              })
+              }),
             )
             .meta({
               selector: "div.character__job__exp",
-              pattern: /^(?<current>[\d,. ]+) \/ (?<max>[\d,. ]+)/.source,
             }),
         })
         .array()
@@ -544,7 +523,6 @@ export const classjobs = nodestone.create(
           }, z.coerce.number())
           .meta({
             selector: "p.character__support_job__level",
-            pattern: /(\d+)/.source,
           }),
         exp: z
           .preprocess(
@@ -555,21 +533,20 @@ export const classjobs = nodestone.create(
             z.object({
               current: z.coerce.number().default(0),
               max: z.coerce.number().default(0),
-            })
+            }),
           )
           .meta({
             selector: "p.character__support_job__exp",
-            pattern: /^(?<current>[\d,. ]+) \/ (?<max>[\d,. ]+)/.source,
           })
           .array()
           .meta({ selector: "div.character__support_job li" }),
       }),
     }),
-  }
+  },
 );
 
 export const emote = nodestone.create(
-  ({ id }: { id: NumberResolvable }) => `/character/${id}/emote`,
+  ({ id }: { id: string | number }) => `/character/${id}/emote`,
   {
     schema: z
       .strictObject({
@@ -579,11 +556,11 @@ export const emote = nodestone.create(
       })
       .array()
       .meta({ selector: "div.character__emote > ul.emote__list > li" }),
-  }
+  },
 );
 
 export const equipment = nodestone.create(
-  ({ id, index }: { id: NumberResolvable; index: NumberResolvable }) =>
+  ({ id, index }: { id: string | number; index: string | number }) =>
     `/character/${id}/equipment/${index}`,
   {
     schema: z.strictObject({
@@ -603,7 +580,6 @@ export const equipment = nodestone.create(
         }, z.coerce.number())
         .meta({
           selector: "h3.db-view__item-level",
-          pattern: /(\d+)/.source,
         }),
       equip: z.object({
         classjob: z
@@ -612,7 +588,6 @@ export const equipment = nodestone.create(
           }, z.string().array())
           .meta({
             selector: "div.db-view__item-equip-text p:nth-of-type(1)",
-            pattern: /\b[A-Z]3\b/g.source,
           }),
         level: z
           .preprocess((val: string) => {
@@ -620,7 +595,6 @@ export const equipment = nodestone.create(
           }, z.coerce.number())
           .meta({
             selector: "div.db-view__item-equip-text p:nth-of-type(2)",
-            pattern: /(\d+)/.source,
           }),
         attributes: z.object({
           main: z
@@ -650,12 +624,11 @@ export const equipment = nodestone.create(
                   value: groups?.value,
                 };
               },
-              z.object({ key: z.string(), value: z.coerce.number() })
+              z.object({ key: z.string(), value: z.coerce.number() }),
             )
             .optional()
             .meta({
               selector: "div.db-view__series_bonus li",
-              regex: /^(?<type>\D+) (?<value>\W\d+)/.source,
             }),
           glamour: z.object({
             name: z.string().meta({ selector: "div.db-item__list__box h4" }),
@@ -671,29 +644,28 @@ export const equipment = nodestone.create(
               .preprocess(
                 (val: string) => {
                   const groups = val.match(
-                    /(?<key>\D+) \+(?<value>\d+)/
+                    /(?<key>\D+) \+(?<value>\d+)/,
                   )?.groups;
                   return {
                     key: groups?.key.trim().replace("\n\t\t", ""),
                     value: groups?.value,
                   };
                 },
-                z.object({ key: z.string(), value: z.coerce.number() })
+                z.object({ key: z.string(), value: z.coerce.number() }),
               )
               .array()
               .meta({
                 selector: "ul.character-item__materia-list li p",
-                pattern: /(?<key>\D+) \+(?<value>\d+)/.source,
               }),
           }),
         }),
       }),
     }),
-  }
+  },
 );
 
 export const facewear = nodestone.create(
-  ({ id }: { id: NumberResolvable }) => `/character/${id}/faceaccessory`,
+  ({ id }: { id: string | number }) => `/character/${id}/faceaccessory`,
   {
     schema: z
       .strictObject({
@@ -703,11 +675,11 @@ export const facewear = nodestone.create(
       })
       .array()
       .meta({ selector: "div.character__emote > ul.emote__list > li" }),
-  }
+  },
 );
 
 export const minion = nodestone.create(
-  ({ id }: { id: NumberResolvable }) => `/character/${id}/minion`,
+  ({ id }: { id: string | number }) => `/character/${id}/minion`,
   {
     schema: z
       .strictObject({
@@ -717,11 +689,11 @@ export const minion = nodestone.create(
       })
       .array()
       .meta({ selector: "div.character__minions li, ul.minion__list > li" }),
-  }
+  },
 );
 
 export const mount = nodestone.create(
-  ({ id }: { id: NumberResolvable }) => `/character/${id}/mount`,
+  ({ id }: { id: string | number }) => `/character/${id}/mount`,
   {
     schema: z
       .strictObject({
@@ -731,5 +703,5 @@ export const mount = nodestone.create(
       })
       .array()
       .meta({ selector: "div.character__minions > ul.mount__list > li" }),
-  }
+  },
 );

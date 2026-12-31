@@ -1,9 +1,8 @@
 import * as z from "zod";
 import { nodestone } from "../client";
-import type { NumberResolvable } from "../types";
 
 const $pvpteam = nodestone.create(
-  ({ id }: { id: NumberResolvable }) => `/pvpteam/${id}`,
+  ({ id }: { id: string | number }) => `/pvpteam/${id}`,
   {
     schema: z.object({
       name: z.string().meta({ selector: "h2.entry__pvpteam__name--team" }),
@@ -21,7 +20,6 @@ const $pvpteam = nodestone.create(
         }, z.coerce.date())
         .meta({
           selector: "p.entry__pvpteam__data--formed > script",
-          pattern: /ldst_strftime\((\d+)/.source,
         }),
       members: z
         .array(
@@ -33,7 +31,6 @@ const $pvpteam = nodestone.create(
               .meta({
                 selector: "a.cf-member-list",
                 attribute: "href",
-                pattern: /(\d+)/.source,
               }),
             name: z.string().meta({ selector: "p.entry__name" }),
             avatar: z.url().meta({
@@ -46,11 +43,10 @@ const $pvpteam = nodestone.create(
                   const match = val.match(/^(?<world>.+?)\s*\[(?<dc>.*?)\]$/);
                   return match?.groups as { world: string; dc: string };
                 },
-                z.object({ world: z.string(), dc: z.string() })
+                z.object({ world: z.string(), dc: z.string() }),
               )
               .meta({
                 selector: "p.entry__world",
-                pattern: /^(?<world>.+?)\s*\[(?<dc>.*?)\]$/.source,
               }),
             rank: z
               .object({
@@ -70,11 +66,11 @@ const $pvpteam = nodestone.create(
               selector:
                 "ul.entry__pvpteam__member__info > li:not(:has(i.list__ic__class)):last-of-type > span",
             }),
-          })
+          }),
         )
         .meta({ selector: "div.pvpteam__member > div.entry" }),
     }),
-  }
+  },
 );
 
 const region = {
@@ -121,7 +117,6 @@ export const pvpteam = Object.assign($pvpteam, {
               .meta({
                 selector: "a.entry__block",
                 attribute: "href",
-                pattern: /lodestone\/pvpteam\/(\d+)\//.source,
               }),
             name: z.string().meta({ selector: "p.entry__name" }),
             server: z.object({
@@ -131,7 +126,7 @@ export const pvpteam = Object.assign($pvpteam, {
               selector: "div.entry__freecompany__crest__image > img",
               attribute: "src",
             }),
-          })
+          }),
         )
         .meta({ selector: "div.pvpteams > div" }),
     }),

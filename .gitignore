@@ -1,29 +1,47 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
 # build output
 dist/
 coverage/
+*.tsbuildinfo
 
 # dependencies
 node_modules/
+.pnpm-store/
 .pnp
-.pnp.js
+.pnp.*
+
+# tooling & framework caches
+.vite/
+.cache/
+.turbo/
+.eslintcache
 
 # logs
+logs/
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# macOS-specific files
-.DS_Store
+# environment & secrets
+.env*
+!.env.example
+*.pem
 
 # package locks
 package-lock.json
 yarn.lock
 bun.lock
+bun.lockb
 deno.lock
 
 # misc
-.env*
-*.pem
+.DS_Store
+._*
+Thumbs.db
+*.swp
+*.swo
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
